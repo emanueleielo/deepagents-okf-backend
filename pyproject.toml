@@ -22,9 +22,12 @@ classifiers = [
     "Topic :: Software Development :: Libraries",
 ]
 dependencies = [
-    "deepagents>=0.6",
-    "langchain-core>=0.3",
-    "pyyaml>=6.0",
+    # deepagents is pre-1.0 and changes BackendProtocol between minor releases;
+    # 0.7.10 is the first release with the read/grep/glob contract this backend
+    # implements (pagination fields, max_count, shared glob matcher).
+    "deepagents>=0.7.10,<0.8",
+    "langchain-core>=1.0,<2",
+    "pyyaml>=6.0.1,<7",
 ]
 
 [project.optional-dependencies]
@@ -37,7 +40,7 @@ dev = [
     "types-PyYAML>=6.0",
 ]
 examples = [
-    "langchain-anthropic>=0.3",
+    "langchain-anthropic>=1.0,<2",
     "python-dotenv>=1.0",
 ]
 
