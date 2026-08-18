@@ -84,3 +84,25 @@ def test_edit_missing_string_errors(backend: OKFBackend) -> None:
 def test_path_escape_is_blocked(backend: OKFBackend) -> None:
     assert backend.read("/../../etc/passwd").error is not None
     assert backend.write("/../escape.md", VALID_DOC).error is not None
+
+
+def test_grep_max_count_truncates(backend: OKFBackend) -> None:
+    backend.write("/a.md", "---\ntype: X\n---\nhit\nhit\nhit\n")
+    res = backend.grep("hit", max_count=2)
+    assert res.error is None
+    assert len(res.matches or []) == 2
+    assert res.truncated is True
+
+
+def test_grep_max_count_exact_is_not_truncated(backend: OKFBackend) -> None:
+    backend.write("/a.md", "---\ntype: X\n---\nhit\nhit\n")
+    res = backend.grep("hit", max_count=2)
+    assert len(res.matches or []) == 2
+    assert res.truncated is False
+
+
+async def test_agrep_forwards_max_count(backend: OKFBackend) -> None:
+    backend.write("/a.md", "---\ntype: X\n---\nhit\nhit\nhit\n")
+    res = await backend.agrep("hit", max_count=1)
+    assert len(res.matches or []) == 1
+    assert res.truncated is True

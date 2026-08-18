@@ -277,7 +277,14 @@ class OKFBackend(BackendProtocol):
         pattern: str,
         path: str | None = None,
         glob: str | None = None,
+        *,
+        max_count: int | None = None,
     ) -> GrepResult:
+        """Literal (non-regex) substring search, recursive under ``path``.
+
+        ``max_count`` caps the total number of matches across all files; when more
+        matches exist the search stops early and ``truncated`` is set.
+        """
         try:
             base = self._resolve(path) if path else self.root
         except _PathEscapeError:
@@ -292,6 +299,8 @@ class OKFBackend(BackendProtocol):
                 continue
             for lineno, line in enumerate(text.splitlines(), start=1):
                 if pattern in line:
+                    if max_count is not None and len(matches) >= max_count:
+                        return GrepResult(matches=matches, truncated=True)
                     matches.append(GrepMatch(path=self._rel(p), line=lineno, text=line))
         return GrepResult(matches=matches)
 
@@ -364,10 +373,8 @@ class OKFBackend(BackendProtocol):
     async def aglob(self, pattern: str, path: str | None = None) -> GlobResult:
         return await asyncio.to_thread(self.glob, pattern, path)
 
-    async def agrep(
-        self, pattern: str, path: str | None = None, glob: str | None = None
-    ) -> GrepResult:
-        return await asyncio.to_thread(self.grep, pattern, path, glob)
+    # agrep is inherited: BackendProtocol.agrep already runs grep in a worker
+    # thread, forwards max_count, and adds a timeout safety net.
 
     async def aupload_files(self, files: list[tuple[str, bytes]]) -> list[FileUploadResponse]:
         return await asyncio.to_thread(self.upload_files, files)
