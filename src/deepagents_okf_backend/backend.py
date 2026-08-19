@@ -34,6 +34,7 @@ from deepagents.backends.protocol import (
     ReadResult,
     WriteResult,
 )
+from deepagents.backends.utils import slice_read_response
 
 from .frontmatter import parse_frontmatter, serialize_frontmatter
 from .okf import is_okf_document, validate_metadata
@@ -189,22 +190,21 @@ class OKFBackend(BackendProtocol):
             return ReadResult(error=f"path escapes bundle root: {file_path}")
         if not target.is_file():
             return ReadResult(error=f"no such file: {file_path}")
-        if offset < 0 or limit < 0:
-            return ReadResult(error="offset and limit must be non-negative")
         try:
             stat = target.stat()
             text = target.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             return ReadResult(error=f"cannot read {file_path}: {exc}")
-        lines = text.splitlines(keepends=True)
-        content = "".join(lines[offset : offset + limit])
         file_data = FileData(
-            content=content,
+            content=text,
             encoding="utf-8",
             created_at=_iso(stat.st_ctime),
             modified_at=_iso(stat.st_mtime),
         )
-        return ReadResult(file_data=file_data)
+        # Shared deepagents slicer: clamps degenerate windows (negative offset reads
+        # from line 1, non-positive limit reads nothing) and fills the pagination
+        # fields (start_line/end_line/total_lines/next_offset) the middleware uses.
+        return slice_read_response(file_data, offset, limit)
 
     def write(self, file_path: str, content: str) -> WriteResult:
         try:

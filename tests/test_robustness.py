@@ -20,9 +20,36 @@ def test_read_non_utf8_returns_error_not_crash(backend: OKFBackend) -> None:
     assert res.file_data is None
 
 
-def test_read_negative_offset_errors(backend: OKFBackend) -> None:
+def test_read_negative_offset_reads_from_first_line(backend: OKFBackend) -> None:
+    # BackendProtocol: degenerate windows are clamped, not rejected.
     backend.write("/m.md", VALID)
-    assert backend.read("/m.md", offset=-1).error is not None
+    res = backend.read("/m.md", offset=-1, limit=1)
+    assert res.error is None
+    assert res.file_data is not None and res.file_data["content"] == "---\n"
+    assert res.start_line == 1
+
+
+def test_read_zero_limit_reads_nothing(backend: OKFBackend) -> None:
+    backend.write("/m.md", VALID)
+    res = backend.read("/m.md", limit=0)
+    assert res.error is None
+    assert res.no_lines_requested is True
+    assert res.file_data is not None and res.file_data["content"] == ""
+
+
+def test_read_reports_pagination(tmp_path: Path) -> None:
+    be = OKFBackend(tmp_path, auto_timestamp=False)
+    be.write("/m.md", VALID)  # 5 lines
+    res = be.read("/m.md", offset=1, limit=2)
+    assert res.file_data is not None and res.file_data["content"] == "type: Metric\ntitle: X\n"
+    assert (res.start_line, res.end_line, res.total_lines, res.next_offset) == (2, 3, 5, 3)
+    last = be.read("/m.md", offset=3, limit=10)
+    assert (last.start_line, last.end_line, last.next_offset) == (4, 5, None)
+
+
+def test_read_offset_past_eof_errors(backend: OKFBackend) -> None:
+    backend.write("/m.md", VALID)
+    assert backend.read("/m.md", offset=1000).error is not None
 
 
 def test_write_when_parent_is_a_file_returns_error(backend: OKFBackend) -> None:
