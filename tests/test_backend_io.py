@@ -106,3 +106,37 @@ async def test_agrep_forwards_max_count(backend: OKFBackend) -> None:
     res = await backend.agrep("hit", max_count=1)
     assert len(res.matches or []) == 1
     assert res.truncated is True
+
+
+def test_glob_bare_pattern_matches_at_any_depth(backend: OKFBackend) -> None:
+    backend.write("/top.md", VALID_DOC)
+    backend.write("/tables/orders.md", VALID_DOC)
+    paths = [m["path"] for m in backend.glob("*.md").matches or []]
+    assert paths == ["/tables/orders.md", "/top.md"]
+
+
+def test_glob_leading_slash_anchors_to_search_root(backend: OKFBackend) -> None:
+    backend.write("/top.md", VALID_DOC)
+    backend.write("/tables/orders.md", VALID_DOC)
+    res = backend.glob("/*.md")
+    assert res.error is None
+    assert [m["path"] for m in res.matches or []] == ["/top.md"]
+
+
+def test_glob_relative_to_path(backend: OKFBackend) -> None:
+    backend.write("/tables/orders.md", VALID_DOC)
+    backend.write("/metrics/wau.md", VALID_DOC)
+    res = backend.glob("*.md", path="/tables")
+    assert [m["path"] for m in res.matches or []] == ["/tables/orders.md"]
+
+
+@pytest.mark.parametrize("pattern", ["../*", "a/../../*"])
+def test_glob_rejects_traversal_patterns(backend: OKFBackend, pattern: str) -> None:
+    res = backend.glob(pattern)
+    assert res.error is not None
+    assert res.matches is None
+
+
+def test_glob_odd_patterns_do_not_raise(backend: OKFBackend) -> None:
+    for pattern in ["", "[", "/"]:
+        assert backend.glob(pattern).matches == []

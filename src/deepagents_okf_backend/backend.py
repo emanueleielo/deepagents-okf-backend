@@ -34,7 +34,11 @@ from deepagents.backends.protocol import (
     ReadResult,
     WriteResult,
 )
-from deepagents.backends.utils import slice_read_response
+from deepagents.backends.utils import (
+    InvalidGlobPatternError,
+    compile_grep_include_glob,
+    slice_read_response,
+)
 
 from .frontmatter import parse_frontmatter, serialize_frontmatter
 from .okf import is_okf_document, validate_metadata
@@ -261,12 +265,26 @@ class OKFBackend(BackendProtocol):
         return EditResult(error=None, path=self._rel(target), occurrences=occurrences)
 
     def glob(self, pattern: str, path: str | None = None) -> GlobResult:
+        """Find files under ``path`` using the shared deepagents glob contract.
+
+        Patterns without ``/`` match the basename at any depth (``*.md`` finds
+        nested docs), patterns with ``/`` match the path relative to ``path``, and a
+        leading ``/`` anchors to it. Patterns containing ``..`` are refused.
+        """
+        try:
+            matches_pattern = compile_grep_include_glob(pattern)
+        except InvalidGlobPatternError as exc:
+            return GlobResult(error=str(exc), matches=None)
         try:
             base = self._resolve(path) if path else self.root
         except _PathEscapeError:
             return GlobResult(error=f"path escapes bundle root: {path}")
+        if not base.is_dir():
+            return GlobResult(matches=[])
         matches: list[FileInfo] = []
-        for p in self._contained_files(base.glob(pattern)):
+        for p in self._contained_files(base.rglob("*")):
+            if not matches_pattern(p.relative_to(base).as_posix()):
+                continue
             info = self._safe_file_info(p)
             if info is not None:
                 matches.append(info)
