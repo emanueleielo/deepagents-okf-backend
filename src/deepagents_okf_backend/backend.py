@@ -304,13 +304,21 @@ class OKFBackend(BackendProtocol):
         matches exist the search stops early and ``truncated`` is set.
         """
         try:
+            include = compile_grep_include_glob(glob) if glob else None
+        except InvalidGlobPatternError as exc:
+            return GrepResult(error=str(exc))
+        try:
             base = self._resolve(path) if path else self.root
         except _PathEscapeError:
             return GrepResult(error=f"path escapes bundle root: {path}")
-        # grep is always recursive; the optional `glob` only filters file names.
-        candidates = base.rglob(glob) if glob else base.rglob("*")
+        # grep is always recursive; the optional `glob` only filters which files are
+        # searched, with the same semantics as glob().
+        files = [base] if base.is_file() else self._contained_files(base.rglob("*"))
         matches: list[GrepMatch] = []
-        for p in self._contained_files(candidates):
+        for p in files:
+            rel = p.name if p == base else p.relative_to(base).as_posix()
+            if include is not None and not include(rel):
+                continue
             try:
                 text = p.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):

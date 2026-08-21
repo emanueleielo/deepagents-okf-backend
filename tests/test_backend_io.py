@@ -140,3 +140,30 @@ def test_glob_rejects_traversal_patterns(backend: OKFBackend, pattern: str) -> N
 def test_glob_odd_patterns_do_not_raise(backend: OKFBackend) -> None:
     for pattern in ["", "[", "/"]:
         assert backend.glob(pattern).matches == []
+
+
+def test_grep_glob_filter_with_directory_pattern(backend: OKFBackend) -> None:
+    backend.write("/tables/orders.md", VALID_DOC)
+    backend.write("/metrics/wau.md", VALID_DOC)
+    res = backend.grep("order_id", glob="tables/**/*.md")
+    assert [m["path"] for m in res.matches or []] == ["/tables/orders.md"]
+
+
+def test_grep_absolute_glob_does_not_raise(backend: OKFBackend) -> None:
+    backend.write("/a.md", VALID_DOC)
+    res = backend.grep("order_id", glob="/etc/*")
+    assert res.error is None
+    assert res.matches == []
+
+
+def test_grep_rejects_traversal_glob(backend: OKFBackend) -> None:
+    assert backend.grep("x", glob="../*").error is not None
+
+
+def test_grep_path_may_be_a_file(backend: OKFBackend) -> None:
+    backend.write("/a.md", VALID_DOC)
+    backend.write("/b.md", VALID_DOC)
+    res = backend.grep("order_id", path="/a.md")
+    assert [m["path"] for m in res.matches or []] == ["/a.md"]
+    assert backend.grep("order_id", path="/a.md", glob="*.md").matches
+    assert backend.grep("order_id", path="/a.md", glob="*.txt").matches == []
