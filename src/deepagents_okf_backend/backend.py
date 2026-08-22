@@ -240,6 +240,10 @@ class OKFBackend(BackendProtocol):
             )
         if not target.is_file():
             return EditResult(error=f"no such file: {file_path}", path=None, occurrences=None)
+        if not old_string:
+            # str.count("") is len+1 and replace("", x) inserts x between every
+            # character, so an empty old_string would corrupt the file.
+            return EditResult(error="old_string must not be empty", path=None, occurrences=None)
         try:
             text = target.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:

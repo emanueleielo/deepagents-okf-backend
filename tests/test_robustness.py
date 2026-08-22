@@ -90,3 +90,12 @@ def test_grep_glob_filter_is_recursive(backend: OKFBackend) -> None:
     backend.write("/a/b/deep.md", VALID)
     # grep with a name filter must still find matches in nested dirs
     assert backend.grep("body", glob="*.md").matches
+
+
+def test_edit_rejects_empty_old_string(tmp_path: Path) -> None:
+    be = OKFBackend(tmp_path, validate=False)
+    (tmp_path / "notes.txt").write_text("abc")
+    for replace_all in (False, True):
+        res = be.edit("/notes.txt", "", "X", replace_all=replace_all)
+        assert res.error is not None
+    assert (tmp_path / "notes.txt").read_text() == "abc"
