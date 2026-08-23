@@ -99,3 +99,33 @@ def test_edit_rejects_empty_old_string(tmp_path: Path) -> None:
         res = be.edit("/notes.txt", "", "X", replace_all=replace_all)
         assert res.error is not None
     assert (tmp_path / "notes.txt").read_text() == "abc"
+
+
+MALFORMED = "---\ntype: [unclosed\n---\nbody\n"
+
+
+def test_write_malformed_yaml_returns_error(backend: OKFBackend) -> None:
+    res = backend.write("/bad.md", MALFORMED)
+    assert res.error is not None and "YAML" in res.error
+    assert not (backend.root / "bad.md").exists()
+
+
+def test_write_malformed_yaml_without_validation_is_stored_verbatim(tmp_path: Path) -> None:
+    be = OKFBackend(tmp_path, validate=False)
+    assert be.write("/bad.md", MALFORMED).error is None
+    assert (tmp_path / "bad.md").read_text() == MALFORMED
+
+
+def test_edit_into_malformed_yaml_returns_error(backend: OKFBackend) -> None:
+    backend.write("/m.md", VALID)
+    res = backend.edit("/m.md", "type: Metric", "type: [Metric")
+    assert res.error is not None and "YAML" in res.error
+
+
+def test_query_skips_malformed_documents(backend: OKFBackend) -> None:
+    from deepagents_okf_backend import query_bundle
+
+    backend.write("/good.md", VALID)
+    (backend.root / "bad.md").write_text(MALFORMED)
+    hits = query_bundle(backend, type="Metric")
+    assert [h.path for h in hits] == ["/good.md"]

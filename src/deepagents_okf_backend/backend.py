@@ -20,6 +20,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 
+import yaml
 from deepagents.backends.protocol import (
     BackendProtocol,
     EditResult,
@@ -144,7 +145,15 @@ class OKFBackend(BackendProtocol):
         """
         if not is_okf_document(file_path):
             return None, content
-        metadata, body = parse_frontmatter(content)
+        try:
+            metadata, body = parse_frontmatter(content)
+        except yaml.YAMLError as exc:
+            if self.validate:
+                return (
+                    f"OKF validation failed for {file_path}: invalid YAML frontmatter: {exc}",
+                    content,
+                )
+            return None, content  # not validating: store verbatim, cannot stamp
         if self.auto_timestamp and metadata:
             metadata["timestamp"] = _now_iso()
             content = serialize_frontmatter(metadata, body)
@@ -158,7 +167,10 @@ class OKFBackend(BackendProtocol):
         """For ``edit``: validate without mutating ``content``. Returns an error or None."""
         if not is_okf_document(file_path) or not self.validate:
             return None
-        metadata, _ = parse_frontmatter(content)
+        try:
+            metadata, _ = parse_frontmatter(content)
+        except yaml.YAMLError as exc:
+            return f"edit would make {file_path} invalid OKF: invalid YAML frontmatter: {exc}"
         errors = validate_metadata(metadata)
         if errors:
             return f"edit would make {file_path} invalid OKF: {'; '.join(errors)}"

@@ -18,6 +18,9 @@ def parse_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     A document has frontmatter when it starts with a ``---`` line, followed by a
     YAML block, terminated by another ``---`` line. If there is no frontmatter,
     ``metadata`` is an empty dict and ``body`` is the original text.
+
+    Raises:
+        yaml.YAMLError: If the frontmatter block is not valid YAML.
     """
     if not text.startswith(_DELIMITER):
         return {}, text

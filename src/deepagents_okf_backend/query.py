@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+import yaml
 from langchain_core.tools import BaseTool, tool
 
 from .backend import OKFBackend
@@ -49,7 +50,10 @@ def query_bundle(
         read_result = backend.read(entry["path"])
         if read_result.error or read_result.file_data is None:
             continue
-        metadata, _ = parse_frontmatter(read_result.file_data["content"])
+        try:
+            metadata, _ = parse_frontmatter(read_result.file_data["content"])
+        except yaml.YAMLError:
+            continue  # one malformed document must not break the whole query
         if not metadata:
             continue
 
