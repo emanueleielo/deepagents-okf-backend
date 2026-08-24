@@ -51,3 +51,12 @@ def test_query_tool_returns_readable_text(backend: OKFBackend) -> None:
 
     empty = okf_query.invoke({"type": "Nonexistent"})
     assert "No matching" in empty
+
+
+def test_query_tolerates_non_string_scalars(tmp_path: Path) -> None:
+    be = OKFBackend(tmp_path)
+    (tmp_path / "n.md").write_text("---\ntype: 2024\ntitle: 42\ndescription: 1.5\n---\n")
+    hits = query_bundle(be, type="2024", title_contains="4")
+    assert len(hits) == 1
+    assert (hits[0].type, hits[0].title, hits[0].description) == ("2024", "42", "1.5")
+    assert query_bundle(be, type="Metric") == []

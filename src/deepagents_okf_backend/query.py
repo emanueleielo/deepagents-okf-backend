@@ -17,6 +17,11 @@ from .backend import OKFBackend
 from .frontmatter import parse_frontmatter
 
 
+def _as_text(value: object) -> str | None:
+    """Coerce a frontmatter scalar to text (YAML may load ``2024`` as an int)."""
+    return None if value is None else str(value)
+
+
 @dataclass
 class OKFHit:
     """A single OKF document matched by :func:`query_bundle`."""
@@ -57,7 +62,9 @@ def query_bundle(
         if not metadata:
             continue
 
-        doc_type = metadata.get("type")
+        # Bundles are often hand-edited and may hold non-string scalars here; do not
+        # let one such document crash the whole query.
+        doc_type = _as_text(metadata.get("type"))
         if type is not None and (doc_type or "").lower() != type.lower():
             continue
 
@@ -68,7 +75,7 @@ def query_bundle(
         if wanted_tags and not wanted_tags.issubset({str(t).lower() for t in doc_tags}):
             continue
 
-        doc_title = metadata.get("title")
+        doc_title = _as_text(metadata.get("title"))
         if title_contains is not None and title_contains.lower() not in (doc_title or "").lower():
             continue
 
@@ -77,7 +84,7 @@ def query_bundle(
                 path=entry["path"],
                 type=doc_type,
                 title=doc_title,
-                description=metadata.get("description"),
+                description=_as_text(metadata.get("description")),
                 tags=[str(t) for t in doc_tags],
             )
         )
