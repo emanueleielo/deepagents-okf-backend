@@ -7,6 +7,7 @@ Spec: https://cloud.google.com/blog/products/data-analytics/how-the-open-knowled
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 #: The only frontmatter field OKF v0.1 makes mandatory.
@@ -51,10 +52,16 @@ def validate_metadata(metadata: dict[str, Any]) -> list[str]:
     ):
         errors.append("'tags' must be a list of strings")
 
-    for field in ("type", "title", "description", "resource", "timestamp"):
+    for field in ("type", "title", "description", "resource"):
         value = metadata.get(field)
         if value is not None and not isinstance(value, str):
             errors.append(f"'{field}' must be a string")
+
+    # YAML loads an unquoted ISO date/datetime (``timestamp: 2025-01-01``) as a
+    # date/datetime object; that is still a valid timestamp.
+    timestamp = metadata.get("timestamp")
+    if timestamp is not None and not isinstance(timestamp, str | date):
+        errors.append("'timestamp' must be an ISO-8601 string or date")
 
     return errors
 

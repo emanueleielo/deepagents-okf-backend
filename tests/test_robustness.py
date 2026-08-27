@@ -129,3 +129,10 @@ def test_query_skips_malformed_documents(backend: OKFBackend) -> None:
     (backend.root / "bad.md").write_text(MALFORMED)
     hits = query_bundle(backend, type="Metric")
     assert [h.path for h in hits] == ["/good.md"]
+
+
+def test_edit_doc_with_unquoted_date_timestamp(tmp_path: Path) -> None:
+    be = OKFBackend(tmp_path)
+    (tmp_path / "d.md").write_text("---\ntype: X\ntimestamp: 2025-01-01\n---\nbody\n")
+    res = be.edit("/d.md", "body", "new body")
+    assert res.error is None

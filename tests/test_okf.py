@@ -27,3 +27,15 @@ def test_string_fields_reject_non_strings() -> None:
 def test_is_okf_document() -> None:
     assert is_okf_document("/tables/orders.md")
     assert not is_okf_document("/data/orders.csv")
+
+
+def test_unquoted_yaml_timestamps_are_valid() -> None:
+    from deepagents_okf_backend import parse_frontmatter
+
+    for raw in ("2025-01-02", "2025-01-02T03:04:05Z", "'2025-01-02T03:04:05+00:00'"):
+        metadata, _ = parse_frontmatter(f"---\ntype: X\ntimestamp: {raw}\n---\n")
+        assert validate_metadata(metadata) == [], raw
+
+
+def test_non_temporal_timestamp_is_invalid() -> None:
+    assert validate_metadata({"type": "X", "timestamp": 12})
