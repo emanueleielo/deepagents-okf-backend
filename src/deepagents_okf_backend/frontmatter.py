@@ -22,10 +22,11 @@ def parse_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     Raises:
         yaml.YAMLError: If the frontmatter block is not valid YAML.
     """
-    if not text.startswith(_DELIMITER):
-        return {}, text
-
     lines = text.splitlines(keepends=True)
+    # The opening delimiter must be a line of exactly ``---``: a markdown
+    # horizontal rule such as ``-----`` or text like ``---draft`` is body.
+    if not lines or lines[0].strip() != _DELIMITER:
+        return {}, text
     # lines[0] is the opening delimiter; find the closing one.
     closing = None
     for i in range(1, len(lines)):

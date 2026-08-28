@@ -49,3 +49,17 @@ def test_serialize_without_metadata_returns_body() -> None:
 def test_has_frontmatter() -> None:
     assert has_frontmatter(DOC)
     assert not has_frontmatter("# nope")
+
+
+def test_horizontal_rule_is_not_frontmatter() -> None:
+    text = "-----\ntype: X\n---\nbody\n"
+    assert parse_frontmatter(text) == ({}, text)
+
+
+def test_dashes_followed_by_text_is_not_frontmatter() -> None:
+    text = "---draft\ntype: X\n---\nbody\n"
+    assert parse_frontmatter(text) == ({}, text)
+
+
+def test_crlf_frontmatter_is_parsed() -> None:
+    assert parse_frontmatter("---\r\ntype: X\r\n---\r\nbody\r\n") == ({"type": "X"}, "body\r\n")
