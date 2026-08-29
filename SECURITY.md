@@ -19,6 +19,10 @@ few days.
 
 - The backend sandboxes all agent-supplied paths to `root` (path traversal such as
   `../` is rejected). This is covered by tests.
+- Version-control metadata (`.git/`, `.hg/`) inside the bundle is never readable,
+  writable or listed through the backend, so an agent cannot plant git hooks or
+  `core.fsmonitor`/`core.hooksPath` settings that would run the next time you use
+  `git` in a versioned bundle.
 - Still, point `root` at a **dedicated bundle directory**, never at a path that
   contains secrets, credentials, or system files. An agent with write access to a
   shared directory can modify anything inside it.

@@ -47,8 +47,18 @@ from .okf import is_okf_document, validate_metadata
 DEFAULT_READ_LIMIT = 2000
 
 
+#: Version-control metadata directories the agent may never touch. Writing e.g.
+#: ``.git/hooks/*`` or ``.git/config`` (``core.fsmonitor``, ``core.hooksPath``)
+#: in a git-versioned bundle would make the next ``git`` command the user runs
+#: execute agent-written code.
+_FORBIDDEN_DIRS = frozenset({".git", ".hg"})
+
+
 class _PathEscapeError(Exception):
     """Internal: agent attempted to access a path outside the bundle root."""
+
+    def __init__(self, path: str, reason: str = "path escapes bundle root") -> None:
+        super().__init__(f"{reason}: {path}")
 
 
 def _iso(ts: float) -> str:
@@ -94,17 +104,31 @@ class OKFBackend(BackendProtocol):
             candidate = (self.root / raw.lstrip("/")).resolve()
         except (OSError, ValueError) as exc:  # malformed path, drive on Windows, etc.
             raise _PathEscapeError(path) from exc
-        if not self._is_contained(candidate):
+        if not self._is_within_root(candidate):
             raise _PathEscapeError(path)
+        if self._is_forbidden(candidate):
+            raise _PathEscapeError(path, "access to version-control metadata is not allowed")
         return candidate
 
+    def _is_within_root(self, resolved: Path) -> bool:
+        return resolved == self.root or self.root in resolved.parents
+
+    def _is_forbidden(self, resolved: Path) -> bool:
+        """Whether a resolved in-root path lies inside a VCS metadata directory."""
+        parts = resolved.relative_to(self.root).parts
+        # Case-insensitive: ``.GIT`` is the same directory on macOS/Windows.
+        return any(part.lower() in _FORBIDDEN_DIRS for part in parts)
+
     def _is_contained(self, p: Path) -> bool:
-        """Whether ``p`` (after symlink resolution) stays within the bundle root."""
+        """Whether ``p`` (after symlink resolution) is an allowed path in the bundle.
+
+        Allowed means: within the bundle root and not inside a VCS directory.
+        """
         try:
             resolved = p.resolve()
         except OSError:
             return False
-        return resolved == self.root or self.root in resolved.parents
+        return self._is_within_root(resolved) and not self._is_forbidden(resolved)
 
     def _rel(self, p: Path) -> str:
         if p == self.root:
@@ -180,8 +204,8 @@ class OKFBackend(BackendProtocol):
     def ls(self, path: str) -> LsResult:
         try:
             target = self._resolve(path)
-        except _PathEscapeError:
-            return LsResult(error=f"path escapes bundle root: {path}")
+        except _PathEscapeError as exc:
+            return LsResult(error=str(exc))
         if not target.exists():
             return LsResult(error=f"no such path: {path}")
         if not target.is_dir():
@@ -202,8 +226,8 @@ class OKFBackend(BackendProtocol):
     def read(self, file_path: str, offset: int = 0, limit: int = DEFAULT_READ_LIMIT) -> ReadResult:
         try:
             target = self._resolve(file_path)
-        except _PathEscapeError:
-            return ReadResult(error=f"path escapes bundle root: {file_path}")
+        except _PathEscapeError as exc:
+            return ReadResult(error=str(exc))
         if not target.is_file():
             return ReadResult(error=f"no such file: {file_path}")
         try:
@@ -225,8 +249,8 @@ class OKFBackend(BackendProtocol):
     def write(self, file_path: str, content: str) -> WriteResult:
         try:
             target = self._resolve(file_path)
-        except _PathEscapeError:
-            return WriteResult(error=f"path escapes bundle root: {file_path}", path=None)
+        except _PathEscapeError as exc:
+            return WriteResult(error=str(exc), path=None)
         error, content = self._stamp_and_validate(file_path, content)
         if error:
             return WriteResult(error=error, path=None)
@@ -246,10 +270,8 @@ class OKFBackend(BackendProtocol):
     ) -> EditResult:
         try:
             target = self._resolve(file_path)
-        except _PathEscapeError:
-            return EditResult(
-                error=f"path escapes bundle root: {file_path}", path=None, occurrences=None
-            )
+        except _PathEscapeError as exc:
+            return EditResult(error=str(exc), path=None, occurrences=None)
         if not target.is_file():
             return EditResult(error=f"no such file: {file_path}", path=None, occurrences=None)
         if not old_string:
@@ -293,8 +315,8 @@ class OKFBackend(BackendProtocol):
             return GlobResult(error=str(exc), matches=None)
         try:
             base = self._resolve(path) if path else self.root
-        except _PathEscapeError:
-            return GlobResult(error=f"path escapes bundle root: {path}")
+        except _PathEscapeError as exc:
+            return GlobResult(error=str(exc))
         if not base.is_dir():
             return GlobResult(matches=[])
         matches: list[FileInfo] = []
@@ -325,8 +347,8 @@ class OKFBackend(BackendProtocol):
             return GrepResult(error=str(exc))
         try:
             base = self._resolve(path) if path else self.root
-        except _PathEscapeError:
-            return GrepResult(error=f"path escapes bundle root: {path}")
+        except _PathEscapeError as exc:
+            return GrepResult(error=str(exc))
         # grep is always recursive; the optional `glob` only filters which files are
         # searched, with the same semantics as glob().
         files = [base] if base.is_file() else self._contained_files(base.rglob("*"))
