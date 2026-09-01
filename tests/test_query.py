@@ -60,3 +60,9 @@ def test_query_tolerates_non_string_scalars(tmp_path: Path) -> None:
     assert len(hits) == 1
     assert (hits[0].type, hits[0].title, hits[0].description) == ("2024", "42", "1.5")
     assert query_bundle(be, type="Metric") == []
+
+
+@pytest.mark.parametrize("mount", ["/knowledge", "/knowledge/", "knowledge"])
+def test_query_tool_reports_paths_under_mount_path(backend: OKFBackend, mount: str) -> None:
+    out = make_okf_query_tool(backend, mount_path=mount).invoke({"type": "Metric"})
+    assert "- /knowledge/metrics/wau.md" in out

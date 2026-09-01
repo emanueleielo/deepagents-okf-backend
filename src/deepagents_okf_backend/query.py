@@ -91,12 +91,12 @@ def query_bundle(
     return hits
 
 
-def _format_hits(hits: list[OKFHit]) -> str:
+def _format_hits(hits: list[OKFHit], prefix: str = "") -> str:
     if not hits:
         return "No matching OKF documents found."
     lines = [f"Found {len(hits)} document(s):"]
     for h in hits:
-        parts = [f"- {h.path}"]
+        parts = [f"- {prefix}{h.path}"]
         if h.type:
             parts.append(f"[{h.type}]")
         if h.title:
@@ -110,12 +110,22 @@ def _format_hits(hits: list[OKFHit]) -> str:
     return "\n".join(lines)
 
 
-def make_okf_query_tool(backend: OKFBackend) -> BaseTool:
+def make_okf_query_tool(backend: OKFBackend, *, mount_path: str = "") -> BaseTool:
     """Build a LangChain tool that lets an agent query the OKF bundle by frontmatter.
 
     Add the returned tool to ``create_deep_agent(tools=[...])`` so the agent can do
     structured lookups (by ``type``/``tags``/``title``) instead of blind ``grep``.
+
+    Args:
+        backend: The bundle to query.
+        mount_path: Where the agent sees the bundle. When ``backend`` is mounted
+            inside a ``CompositeBackend`` (e.g. ``routes={"/knowledge": backend}``),
+            pass the same route (``"/knowledge"``) so the reported paths can be
+            opened directly with ``read_file``.
     """
+    prefix = mount_path.rstrip("/")
+    if prefix and not prefix.startswith("/"):
+        prefix = "/" + prefix
 
     @tool
     def okf_query(
@@ -132,7 +142,8 @@ def make_okf_query_tool(backend: OKFBackend) -> BaseTool:
             title_contains: Match documents whose title contains this substring.
         """
         return _format_hits(
-            query_bundle(backend, type=type, tags=tags, title_contains=title_contains)
+            query_bundle(backend, type=type, tags=tags, title_contains=title_contains),
+            prefix,
         )
 
     return okf_query
