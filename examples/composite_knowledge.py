@@ -21,8 +21,8 @@ def build_agent():  # type: ignore[no-untyped-def]
         default=StateBackend(),
     )
     return create_deep_agent(
-        tools=[make_okf_query_tool(okf)],
-        instructions=(
+        tools=[make_okf_query_tool(okf, mount_path="/knowledge")],
+        system_prompt=(
             "Knowledge lives under /knowledge as an OKF bundle. "
             "Use okf_query to find tables/metrics before answering, and keep scratch notes "
             "elsewhere."

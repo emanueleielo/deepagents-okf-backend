@@ -34,15 +34,20 @@ What `OKFBackend` adds:
 
 - **Open knowledge, no lock-in** — portable markdown bundles, not a proprietary store.
 - **Semantic, not blind** — query by `type` / `tags` / `title`, not just `grep`.
-- **Self-improving wiki** — the agent maintains the bundle; writes are validated as OKF.
+- **Self-improving wiki** — the agent maintains the bundle; with `validate=True` (the default)
+  every `write_file`/`edit_file` to a `.md` doc must stay valid OKF. (`upload_files` is a raw
+  byte transfer and is not validated.)
 - **Cross-agent sharing** — *"a bundle synthesized by one LLM can be queried by another."*
-- **Sync + async**, path-sandboxed to the bundle root, fully typed (`py.typed`).
+- **Sync + async**, path-sandboxed to the bundle root (`.git/` and `.hg/` are off-limits to the
+  agent), fully typed (`py.typed`).
 
 ## Install
 
 ```bash
 pip install deepagents-okf-backend
 ```
+
+Requires Python 3.11+ and `deepagents` 0.7.x.
 
 ## Quickstart
 
@@ -54,7 +59,7 @@ backend = OKFBackend("./knowledge", validate=True, auto_timestamp=True)
 
 agent = create_deep_agent(
     tools=[],
-    instructions="You curate the organization's OKF knowledge bundle.",
+    system_prompt="You curate the organization's OKF knowledge bundle.",
     backend=backend,
 )
 ```
@@ -65,12 +70,16 @@ Mount the OKF bundle on `/knowledge` and keep an ephemeral scratch filesystem on
 
 ```python
 from deepagents.backends import CompositeBackend, StateBackend
-from deepagents_okf_backend import OKFBackend
+from deepagents_okf_backend import OKFBackend, make_okf_query_tool
 
+okf = OKFBackend("./knowledge")
 backend = CompositeBackend(
-    routes={"/knowledge": OKFBackend("./knowledge")},
+    routes={"/knowledge": okf},
     default=StateBackend(),
 )
+# Tell the query tool where the bundle is mounted so the paths it reports
+# (/knowledge/...) can be opened with read_file.
+query_tool = make_okf_query_tool(okf, mount_path="/knowledge")
 ```
 
 ### Structured query tool
@@ -85,7 +94,7 @@ from deepagents_okf_backend import OKFBackend, make_okf_query_tool
 backend = OKFBackend("./knowledge")
 agent = create_deep_agent(
     tools=[make_okf_query_tool(backend)],   # okf_query(type=..., tags=..., title_contains=...)
-    instructions="Use okf_query to find tables and metrics before answering.",
+    system_prompt="Use okf_query to find tables and metrics before answering.",
     backend=backend,
 )
 ```

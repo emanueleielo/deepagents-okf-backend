@@ -29,7 +29,9 @@ pytest
 
 ## Releasing
 
-1. Bump `version` in `pyproject.toml` and update `CHANGELOG.md`.
-2. Tag `vX.Y.Z`, push, let CI build.
-3. Publish to PyPI, create a GitHub release.
+1. Bump `version` in `pyproject.toml` and `__version__` in
+   `src/deepagents_okf_backend/__init__.py` (keep them equal).
+2. Tag `vX.Y.Z` and push the tag: the `Release` workflow builds the package and
+   publishes it to PyPI via Trusted Publishing.
+3. Create a GitHub release for the tag.
 4. Open a PR to the LangChain docs repo adding a row to the `integrations/backends` table.
